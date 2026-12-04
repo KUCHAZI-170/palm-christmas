@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#050708">
+  <meta name="description" content="把一棵星光圣诞树，放进你的掌心。张开手掌散成星尘，轻轻握拳重新成树。">
+  <title>掌心圣诞 · Merry Christmas</title>
+  <link rel="icon" href="data:,">
+  <link rel="preload" href="./vendor/christmas-script.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main>
+    <div id="scene" role="img" aria-label="飘雪夜空中的银白粒子圣诞树，顶部星星、环绕光带与地面星环随光闪烁">
+      <canvas id="tree" aria-hidden="true"></canvas>
+      <div id="render-error" hidden>当前浏览器无法开启粒子画面，请使用 Safari 或 Chrome 重试。</div>
+    </div>
+    <aside id="camera-panel" hidden aria-label="摄像头预览">
+      <video id="camera-video" autoplay muted playsinline></video>
+      <canvas id="hand-overlay" width="320" height="240" aria-hidden="true"></canvas>
+      <span id="hand-state">将整只手放入画面</span>
+    </aside>
+
+    <footer class="experience-footer">
+      <h1>Merry Christmas</h1>
+      <p class="wish">愿每一束星光，都奔向你。</p>
+      <div class="controls">
+        <button class="icon-btn" id="camera" type="button" aria-pressed="false" aria-label="启用手势" title="启用手势">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/>
+            <path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"/>
+            <path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"/>
+            <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>
+          </svg>
+        </button>
+        <button class="icon-btn" id="burst" type="button" aria-pressed="false" aria-label="让星光散开" title="让星光散开">
+          <svg class="icon-scatter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/>
+            <path d="M5 3v4"/><path d="M3 5h4"/><path d="M19 17v4"/><path d="M17 19h4"/>
+          </svg>
+          <svg class="icon-gather" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3 5.5 11h3L4 15.5h16L15.5 11h3L12 3Z"/>
+            <path d="M12 15.5V21"/>
+            <path d="M9.5 21h5"/>
+          </svg>
+        </button>
+      </div>
+      <p id="status" class="sr-only" role="status" aria-live="polite"></p>
+    </footer>
+  </main>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
