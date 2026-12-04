@@ -1,0 +1,114 @@
+import { ParticleTree } from './particles.js';
+import { classifyHand, GestureLatch } from './gesture.js';
+
+const $=id=>document.getElementById(id);
+const status=$('status'),cameraButton=$('camera'),burstButton=$('burst'),video=$('camera-video'),panel=$('camera-panel'),handState=$('hand-state');
+const tree=new ParticleTree($('tree'),{onError(){ $('render-error').hidden=false; burstButton.disabled=true;cameraButton.disabled=true; }});
+let scattered=false,cameraActive=false,starting=false,stream=null,landmarker=null,cameraGeneration=0,inferenceFrame=0,lastVideo=-1,lastDetect=0,lastSeen=0,pausedByVisibility=false;
+const latch=new GestureLatch();
+
+function setBurst(value,source='touch'){
+  scattered=value;tree.setBurst(value);
+  const label=value?'让星光成树':'让星光散开';
+  burstButton.setAttribute('aria-pressed',String(value));
+  burstButton.setAttribute('aria-label',label);burstButton.title=label;
+  if(source==='touch')status.textContent=value?'星光已散开，再点一次让它回到你身边。':'星光回到你身边，点一下可以再散开。';
+}
+burstButton.addEventListener('click',()=>setBurst(!scattered));
+document.addEventListener('keydown',event=>{if(event.code==='Space'&&!['BUTTON','INPUT','SUMMARY','A'].includes(document.activeElement?.tagName)){event.preventDefault();setBurst(!scattered);}});
+
+async function createTracker(){
+  if(landmarker)return landmarker;
+  const {FilesetResolver,HandLandmarker}=await import('./vendor/vision_bundle.mjs');
+  const files=await FilesetResolver.forVisionTasks(new URL('./vendor',import.meta.url).href);
+  const options={baseOptions:{modelAssetPath:new URL('./vendor/hand_landmarker.task',import.meta.url).href,delegate:'GPU'},runningMode:'VIDEO',numHands:1,minHandDetectionConfidence:.6,minHandPresenceConfidence:.6,minTrackingConfidence:.55};
+  try{return await HandLandmarker.createFromOptions(files,options);}
+  catch{options.baseOptions.delegate='CPU';return await HandLandmarker.createFromOptions(files,options);}
+}
+
+function setCameraButton(active,pending=false,error=false){
+  cameraButton.setAttribute('aria-pressed',String(active));
+  cameraButton.dataset.error=String(error&&!active);
+  const label=active?'关闭手势':pending?'取消启用':'启用手势';
+  cameraButton.setAttribute('aria-label',label);cameraButton.title=active?'关闭手势':'启用手势';
+}
+function stopCamera(message='手势已关闭。仍可点击星光图标让树散开。'){
+  cameraGeneration++;cameraActive=false;starting=false;cancelAnimationFrame(inferenceFrame);inferenceFrame=0;
+  stream?.getTracks().forEach(track=>track.stop());stream=null;video.pause();video.srcObject=null;
+  panel.hidden=true;cameraButton.disabled=false;setCameraButton(false);
+  latch.reset();tree.handTurn=0;status.textContent=message;lastVideo=-1;lastDetect=0;
+}
+async function startCamera(){
+  if(cameraActive||starting)return;
+  if(!isSecureContext||!navigator.mediaDevices?.getUserMedia){
+    status.textContent='摄像头需要 HTTPS 链接，请在 Safari 或 Chrome 中打开线上网页。';setCameraButton(false,false,true);return;
+  }
+  const generation=++cameraGeneration;starting=true;cameraButton.disabled=false;setCameraButton(false,true);
+  status.textContent='请允许使用摄像头。画面只在本机处理。';
+  let requestedStream;
+  try{
+    requestedStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'user',width:{ideal:480},height:{ideal:360},frameRate:{ideal:24,max:30}}});
+    if(generation!==cameraGeneration){requestedStream.getTracks().forEach(t=>t.stop());return;}
+    stream=requestedStream;video.srcObject=stream;await video.play();
+    panel.hidden=false;status.textContent='正在准备手势识别，首次启动需要几秒钟。';
+    const tracker=await createTracker();
+    if(generation!==cameraGeneration){if(tracker!==landmarker)tracker.close();return;}
+    landmarker=tracker;cameraActive=true;starting=false;lastSeen=performance.now();latch.reset();
+    stream.getVideoTracks()[0].addEventListener('ended',()=>{if(cameraActive)stopCamera('摄像头连接已结束，请重新启用手势。');},{once:true});
+    cameraButton.disabled=false;setCameraButton(true);
+    status.textContent='将整只手放入画面。张开手掌爆散，握拳重新成树。';
+    inferenceFrame=requestAnimationFrame(trackHand);
+  }catch(error){
+    if(generation!==cameraGeneration)return;
+    console.error('Camera startup:',error);
+    let message='手势识别未能启动，请检查网络后重试；仍可点击星光图标体验。';
+    if(error.name==='NotAllowedError'||error.name==='SecurityError')message='未获得摄像头权限。请在浏览器设置中允许访问相机，再点手掌图标。';
+    else if(error.name==='NotFoundError')message='没有找到摄像头。仍可点击星光图标体验。';
+    else if(error.name==='NotReadableError')message='相机正被其他应用占用，请关闭占用相机的应用后重试。';
+    stopCamera(message);setCameraButton(false,false,true);
+  }
+}
+cameraButton.addEventListener('click',()=>{
+  if(cameraActive||starting){pausedByVisibility=false;stopCamera();return;}
+  startCamera();
+});
+
+const overlay=$('hand-overlay'),ctx=overlay.getContext('2d');
+const connections=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[0,17],[17,18],[18,19],[19,20]];
+function drawHand(lm){
+  if(video.videoWidth&&overlay.width!==video.videoWidth){overlay.width=video.videoWidth;overlay.height=video.videoHeight;}
+  ctx.clearRect(0,0,overlay.width,overlay.height);if(!lm)return;
+  ctx.strokeStyle='#d4eef8';ctx.fillStyle='#fff';ctx.lineWidth=1.5;
+  ctx.beginPath();for(const [a,b] of connections){ctx.moveTo(lm[a].x*overlay.width,lm[a].y*overlay.height);ctx.lineTo(lm[b].x*overlay.width,lm[b].y*overlay.height);}ctx.stroke();
+  for(const p of lm){ctx.beginPath();ctx.arc(p.x*overlay.width,p.y*overlay.height,2.5,0,Math.PI*2);ctx.fill();}
+}
+function trackHand(now){
+  if(!cameraActive)return;
+  if(video.readyState>=2&&video.currentTime!==lastVideo&&now-lastDetect>75){
+    lastVideo=video.currentTime;lastDetect=now;
+    try{
+      const result=landmarker.detectForVideo(video,now),lm=result.landmarks?.[0];drawHand(lm);
+      if(lm){
+        lastSeen=now;const candidate=classifyHand(lm),gesture=latch.update(candidate,now);
+        handState.textContent=candidate==='open'?'张开手掌 · 星尘':candidate==='fist'?'握拳 · 成树':'已发现手掌';
+        tree.handTurn=(.5-lm[9].x)*1.3;
+        if(gesture){setBurst(gesture==='open','gesture');status.textContent=gesture==='open'?'星光为你散开。轻轻握拳，让它重新成树。':'星光回到你身边。张开手掌，再许一个愿。';}
+      }else{
+        latch.reset();handState.textContent='将整只手放入画面';
+        if(now-lastSeen>2500)status.textContent='还没有看到手掌。请后退一点，让整只手出现在预览里。';
+      }
+    }catch(error){console.error('Hand tracking:',error);stopCamera('手势识别暂时中断，请重新启用。仍可点击星光图标体验。');return;}
+  }
+  inferenceFrame=requestAnimationFrame(trackHand);
+}
+
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){
+    if(cameraActive||starting){pausedByVisibility=true;stopCamera('相机已暂停，回到页面后会自动恢复手势。');}
+  }else if(pausedByVisibility&&!cameraActive&&!starting){pausedByVisibility=false;startCamera();}
+});
+window.addEventListener('pagehide',event=>{stopCamera();if(!event.persisted){tree.dispose();landmarker?.close();}});
+
+// 默认即进入手势模式：页面就绪后自动请求相机，无需点击。
+const autoStart=()=>setTimeout(()=>{if(!cameraActive&&!starting)startCamera();},450);
+if(document.readyState==='complete')autoStart();else window.addEventListener('load',autoStart,{once:true});
