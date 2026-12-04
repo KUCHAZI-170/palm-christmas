@@ -1,0 +1,59 @@
+@font-face{font-family:Christmas;src:url('./vendor/christmas-script.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+:root{color-scheme:dark;--bg:#050708;--text:#eef6f7;--muted:#a9bdc5;--line:#34464e;--accent:#d4eef8;--panel:#0b1217;font-family:"PingFang SC","Microsoft YaHei",sans-serif;font-size:16px;background:var(--bg);color:var(--text)}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;width:100%}
+body{height:100dvh;min-height:540px;overflow:hidden}
+button{-webkit-tap-highlight-color:transparent;touch-action:manipulation;font:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:5px}
+button:disabled{opacity:.65;cursor:wait}
+::selection{background:#c7e4f0;color:#081219}
+[hidden]{display:none!important}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+/* canvas 全屏铺满：树形态与爆散态都不留上下黑边 */
+#scene{position:absolute;inset:0;touch-action:pan-y}
+#tree{width:100%;height:100%;display:block}
+#render-error{position:absolute;top:45%;left:20px;right:20px;line-height:1.8;text-align:center;color:var(--muted);font-size:16px}
+
+.experience-footer{position:absolute;z-index:3;bottom:max(18px,env(safe-area-inset-bottom));left:18px;right:18px;text-align:center;pointer-events:none}
+.experience-footer h1{font:400 clamp(48px,8vw,92px)/1.2 Christmas,"Segoe Script","Brush Script MT",cursive;letter-spacing:0;color:#eaf8ff;margin:0 0 2px;text-shadow:0 1px 16px #050708,0 2px 28px #9ed6f355}
+.wish{font-size:14px;letter-spacing:.19em;color:var(--muted);margin:0 0 26px}
+.controls{display:flex;align-items:center;justify-content:center;gap:14px;pointer-events:auto}
+.icon-btn{position:relative;display:inline-grid;place-items:center;width:52px;height:52px;padding:0;border-radius:50%;border:1px solid rgba(212,238,248,.36);background:rgba(9,16,21,.3);color:var(--accent);transition:border-color .25s,background .25s,box-shadow .25s,transform .2s}
+.icon-btn:hover{transform:translateY(-2px);border-color:rgba(212,238,248,.85);background:rgba(23,39,49,.5)}
+.icon-btn:active{transform:scale(.96)}
+.icon-btn[aria-pressed="true"]{border-color:var(--accent);background:rgba(212,238,248,.13);box-shadow:0 0 22px rgba(157,214,243,.26)}
+.icon-btn svg{width:23px;height:23px;display:block}
+#burst .icon-gather{display:none}
+#burst[aria-pressed="true"] .icon-scatter{display:none}
+#burst[aria-pressed="true"] .icon-gather{display:block}
+#camera::after{content:"";position:absolute;right:6px;top:6px;width:6px;height:6px;border-radius:50%;background:transparent;transition:background .25s,box-shadow .25s}
+#camera[aria-pressed="true"]::after{background:#9ed6f3;box-shadow:0 0 9px #9ed6f3}
+#camera[data-error="true"]::after{background:#e6a68c;box-shadow:0 0 9px #e6a68c}
+
+#camera-panel{position:absolute;z-index:4;right:28px;bottom:220px;width:164px;height:144px;border:1px solid #465b65;border-radius:14px;overflow:hidden;background:#0b1217}
+#camera-video,#hand-overlay{position:absolute;width:100%;height:113px;inset:0 0 auto;object-fit:cover;transform:scaleX(-1)}
+#hand-overlay{object-fit:fill}
+#hand-state{position:absolute;bottom:0;left:0;right:0;text-align:center;height:30px;line-height:30px;font-size:12px;color:var(--accent);background:#0b1217}
+
+@media(max-width:640px){
+  .experience-footer{bottom:max(19px,env(safe-area-inset-bottom))}
+  .experience-footer h1{font-size:46px}
+  .wish{font-size:13px;letter-spacing:.16em;margin-bottom:24px}
+  .controls{gap:16px}
+  .icon-btn{width:48px;height:48px}
+  .icon-btn svg{width:21px;height:21px}
+  #camera-panel{right:16px;bottom:218px;width:108px;height:104px;border-radius:12px}
+  #camera-video,#hand-overlay{height:78px}
+  #hand-state{font-size:10px;height:25px;line-height:25px}
+}
+@media(max-height:600px) and (min-width:641px){
+  body{min-height:360px}
+  .experience-footer{bottom:10px}
+  .experience-footer h1{font-size:52px}
+  .wish{display:none}
+  .controls{margin-top:9px}
+  .icon-btn{width:44px;height:44px}
+  #camera-panel{bottom:145px}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}.icon-btn:hover{transform:none}}
