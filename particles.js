@@ -259,7 +259,7 @@ export class ParticleTree {
     const dt=this.last?Math.min((now-this.last)/1000,.06):.016;this.last=now;
     if(!this.reduced)this.elapsed+=dt;
     this.amount+=(this.target-this.amount)*(1-Math.exp(-dt*(this.reduced?9:2.5)));
-    this.turn+=(this.handTurn-this.turn)*(1-Math.exp(-dt*3));
+    this.turn+=(this.handTurn-this.turn)*(1-Math.exp(-dt*4));
     const gl=this.gl,u=this.uniforms,t=this.amount,dpr=this.dpr,W=this.canvas.width,H=this.canvas.height;
     gl.clear(gl.COLOR_BUFFER_BIT);
 
