@@ -20,7 +20,7 @@ export class ParticleTree {
     const gl=this.gl;
     const vertex=`
       attribute vec3 aPosition; attribute vec3 aBurst; attribute vec4 aMeta;
-      uniform float uTime,uBurst,uAspect,uScale,uRotation,uDpr,uMotion;
+      uniform float uTime,uBurst,uAspect,uScale,uRotation,uDpr,uMotion,uLean;
       varying float vAlpha,vKind,vSeed;
       void main(){
         float kind=aMeta.z; vec3 p=aPosition;
@@ -48,6 +48,12 @@ export class ParticleTree {
           p=mix(p,destination,progress);
           float rotation=(kind>2.5&&kind<2.9)?0.0:uRotation*(kind>2.9?.2:1.0);
           p.xz=mat2(cos(rotation),-sin(rotation),sin(rotation),cos(rotation))*p.xz;
+          // 整树朝手的方向倾斜：绕树根支点旋转 xy 平面。绕竖直轴的自转在
+          // 径向对称的粒子云上几乎不可见，倾斜才是肉眼可辨的"转向"反馈；
+          // 爆散时随 progress 渐隐，星尘不被带走。
+          float lean=uLean*(1.0-progress);
+          vec2 rp=p.xy-vec2(0.0,-1.45);
+          p.xy=vec2(0.0,-1.45)+vec2(cos(lean)*rp.x+sin(lean)*rp.y,-sin(lean)*rp.x+cos(lean)*rp.y);
           p.y+=sin(uTime*.6+aMeta.w*15.0)*.006*uMotion*(1.0-progress);
         }
         float depth=6.0-p.z;
@@ -127,7 +133,7 @@ export class ParticleTree {
     for(const [name,data,size] of [['aPosition',positions,3],['aBurst',burst,3],['aMeta',meta,4]]){
       const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);const location=gl.getAttribLocation(this.program,name);this.pointAttributes.push({buffer,location,size});
     }
-    this.uniforms={};for(const key of ['uTime','uBurst','uAspect','uScale','uRotation','uDpr','uMotion'])this.uniforms[key]=gl.getUniformLocation(this.program,key);
+    this.uniforms={};for(const key of ['uTime','uBurst','uAspect','uScale','uRotation','uDpr','uMotion','uLean'])this.uniforms[key]=gl.getUniformLocation(this.program,key);
     gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE);gl.clearColor(5/255,7/255,8/255,1);
     this.initRibbon(compile);
     this.initAurora(compile);
@@ -137,12 +143,15 @@ export class ParticleTree {
     const gl=this.gl;
     const vertex=`
       attribute vec3 aPosition,aPrevious,aNext;attribute vec2 aEdge;attribute float aProgress;
-      uniform float uAspect,uScale,uRotation,uWidth,uOpacity,uBurst,uTailStart;uniform vec2 uViewport;
+      uniform float uAspect,uScale,uRotation,uWidth,uOpacity,uBurst,uTailStart,uLean;uniform vec2 uViewport;
       varying float vEdge,vAlpha;
       vec3 rotate(vec3 p){p.xz=mat2(cos(uRotation),-sin(uRotation),sin(uRotation),cos(uRotation))*p.xz;return p;}
       vec2 project(vec3 p){return vec2(p.x*uScale/uAspect,(p.y+.04)*uScale)/(6.0-p.z);}
       void main(){
-        vec3 p=rotate(aPosition);vec2 center=project(p);
+        vec3 p=rotate(aPosition);
+        vec2 rp=p.xy-vec2(0.0,-1.45);
+        p.xy=vec2(0.0,-1.45)+vec2(cos(uLean)*rp.x+sin(uLean)*rp.y,-sin(uLean)*rp.x+cos(uLean)*rp.y);
+        vec2 center=project(p);
         vec2 tangent=(project(rotate(aNext))-project(rotate(aPrevious)))*uViewport;
         vec2 normal=normalize(vec2(-tangent.y,tangent.x));
         center+=normal*aEdge.x*uWidth/uViewport;
@@ -170,7 +179,7 @@ export class ParticleTree {
     const attributes=[];for(const [name,data,size] of [['aPosition',positions,3],['aPrevious',previous,3],['aNext',next,3],['aEdge',edges,2],['aProgress',progress,1]]){
       const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);attributes.push({buffer,location:gl.getAttribLocation(program,name),size});
     }
-    const uniforms={};for(const key of ['uAspect','uScale','uRotation','uWidth','uOpacity','uBurst','uViewport','uTailStart'])uniforms[key]=gl.getUniformLocation(program,key);
+    const uniforms={};for(const key of ['uAspect','uScale','uRotation','uWidth','uOpacity','uBurst','uViewport','uTailStart','uLean'])uniforms[key]=gl.getUniformLocation(program,key);
     this.ribbon={program,attributes,uniforms,count:positions.length/3};
   }
   // Aurora: layered volumetric curtains. Each layer is a domain-warped ribbon
@@ -282,11 +291,12 @@ export class ParticleTree {
     gl.viewport(0,0,W,H);
     gl.useProgram(this.program);this.bindAttributes(this.pointAttributes);
     gl.uniform1f(u.uTime,this.elapsed);gl.uniform1f(u.uBurst,t);gl.uniform1f(u.uAspect,aspect);
-    gl.uniform1f(u.uScale,scale);gl.uniform1f(u.uRotation,this.elapsed*.075+this.turn);
+    gl.uniform1f(u.uScale,scale);    gl.uniform1f(u.uRotation,this.elapsed*.075+this.turn);
+    gl.uniform1f(u.uLean,this.turn*.12);
     gl.uniform1f(u.uDpr,dpr);gl.uniform1f(u.uMotion,this.reduced?0:1);gl.drawArrays(gl.POINTS,0,this.count);
     if(t<.23){
       const ribbon=this.ribbon,v=ribbon.uniforms;gl.useProgram(ribbon.program);this.bindAttributes(ribbon.attributes);
-      gl.uniform1f(v.uAspect,aspect);gl.uniform1f(v.uScale,scale);gl.uniform1f(v.uRotation,this.elapsed*.075+this.turn);
+      gl.uniform1f(v.uAspect,aspect);gl.uniform1f(v.uScale,scale);gl.uniform1f(v.uRotation,this.elapsed*.075+this.turn);gl.uniform1f(v.uLean,this.turn*.12);
       gl.uniform1f(v.uBurst,t);gl.uniform1f(v.uTailStart,this.tailStart);gl.uniform2f(v.uViewport,W/dpr,vh/dpr);
       for(const [width,opacity]of [[8,.06],[3.4,.18],[1.2,1.]]){gl.uniform1f(v.uWidth,width);gl.uniform1f(v.uOpacity,opacity);gl.drawArrays(gl.TRIANGLES,0,ribbon.count);}
     }
