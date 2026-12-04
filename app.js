@@ -56,7 +56,7 @@ async function startCamera(){
     landmarker=tracker;cameraActive=true;starting=false;lastSeen=performance.now();latch.reset();
     stream.getVideoTracks()[0].addEventListener('ended',()=>{if(cameraActive)stopCamera('摄像头连接已结束，请重新启用手势。');},{once:true});
     cameraButton.disabled=false;setCameraButton(true);
-    status.textContent='将整只手放入画面。张开手掌爆散，握拳重新成树。';
+    status.textContent='将整只手放入画面。张开手掌爆散，握拳重新成树，左右移动转动方向。';
     inferenceFrame=requestAnimationFrame(trackHand);
   }catch(error){
     if(generation!==cameraGeneration)return;
@@ -91,7 +91,9 @@ function trackHand(now){
       if(lm){
         lastSeen=now;const candidate=classifyHand(lm),gesture=latch.update(candidate,now);
         handState.textContent=candidate==='open'?'张开手掌 · 星尘':candidate==='fist'?'握拳 · 成树':'已发现手掌';
-        tree.handTurn=(.5-lm[9].x)*1.3;
+        // 预览是 scaleX(-1) 镜像显示的，MediaPipe 的 lm.x 却是未镜像原始坐标：
+        // 手在画面左侧(用户视角)时原始 x 偏大，因此用 (x-.5) 让树正面转向手所在的一侧。
+        tree.handTurn=(lm[9].x-.5)*2.4;
         if(gesture){setBurst(gesture==='open','gesture');status.textContent=gesture==='open'?'星光为你散开。轻轻握拳，让它重新成树。':'星光回到你身边。张开手掌，再许一个愿。';}
       }else{
         latch.reset();handState.textContent='将整只手放入画面';
