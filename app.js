@@ -1,8 +1,10 @@
-import { ParticleTree } from './particles.js?v=4';
-import { classifyHand, classifyPinch, GestureLatch } from './gesture.js?v=4';
+import { ParticleTree } from './particles.js?v=5';
+import { classifyHand, classifyPinch, GestureLatch } from './gesture.js?v=5';
 
 const $=id=>document.getElementById(id);
 const status=$('status'),cameraButton=$('camera'),burstButton=$('burst'),video=$('camera-video'),panel=$('camera-panel'),handState=$('hand-state'),photoCard=$('photo-card');
+const photoFaces=photoCard.querySelectorAll('.photo-face'); // [0]=正面 [1]=背面
+let flipTimer=0;
 const tree=new ParticleTree($('tree'),{onError(){ $('render-error').hidden=false; burstButton.disabled=true;cameraButton.disabled=true; }});
 window.__tree=tree; // 调试/无头验证句柄：可直接读写 handTurn 驱动转向
 let scattered=false,cameraActive=false,starting=false,stream=null,landmarker=null,cameraGeneration=0,inferenceFrame=0,lastVideo=-1,lastDetect=0,lastSeen=0,pausedByVisibility=false;
@@ -20,9 +22,10 @@ burstButton.addEventListener('click',()=>setBurst(!scattered));
 document.addEventListener('keydown',event=>{if(event.code==='Space'&&!['BUTTON','INPUT','SUMMARY','A'].includes(document.activeElement?.tagName)){event.preventDefault();setBurst(!scattered);}});
 
 // —— 捏合照片模式：粒子聚成圆照 → 翻面 → 张开手回到粒子 ——
+function showFace(mode){const back=mode==='back';photoFaces[0].classList.toggle('active',!back);photoFaces[1].classList.toggle('active',back);}
 function enterPhoto(){
   if(photoMode)return;
-  photoMode='front';photoCard.classList.remove('flipped');photoCard.classList.add('show');
+  photoMode='front';clearTimeout(flipTimer);photoCard.classList.remove('flipping');showFace('front');photoCard.classList.add('show');
   tree.setCollect(true);
   status.textContent='星光聚成一张照片。拇指碰中指翻到背面，张开手让它们回到星尘。';
   handState.textContent='照片 · 正面';
@@ -30,13 +33,16 @@ function enterPhoto(){
 function flipPhoto(){
   if(!photoMode)return;
   photoMode=photoMode==='front'?'back':'front';
-  photoCard.classList.toggle('flipped',photoMode==='back');
-  status.textContent=photoMode==='back'?'照片翻到了背面。':'照片翻回正面。';
-  handState.textContent=photoMode==='back'?'照片 · 背面':'照片 · 正面';
+  const mode=photoMode;
+  // 2D 压扁动画：中点（约 260ms）切换 visible 面，视觉上像翻到背面
+  photoCard.classList.remove('flipping');void photoCard.offsetWidth;photoCard.classList.add('flipping');
+  clearTimeout(flipTimer);flipTimer=setTimeout(()=>{showFace(mode);},260);
+  status.textContent=mode==='back'?'照片翻到了背面。':'照片翻回正面。';
+  handState.textContent=mode==='back'?'照片 · 背面':'照片 · 正面';
 }
 function exitPhoto(){
   if(!photoMode)return;
-  photoMode=null;photoCard.classList.remove('show','flipped');tree.setCollect(false);
+  photoMode=null;clearTimeout(flipTimer);photoCard.classList.remove('show','flipping','flipped');showFace('front');tree.setCollect(false);
   if(scattered)setBurst(false,'gesture');
   status.textContent='星光回到你身边。张开手掌，再许一个愿。';
 }
