@@ -3,6 +3,9 @@ export class ParticleTree {
   constructor(canvas,{onError}={}) {
     this.canvas=canvas;this.gl=canvas.getContext('webgl',{alpha:false,antialias:false,powerPreference:'low-power'});
     this.amount=0;this.target=0;this.turn=0;this.handTurn=0;this.reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;this.elapsed=0;this.last=0;this.visible=true;
+    // Pinch-to-photo: 0 = normal tree/stardust, 1 = every particle gathered
+    // into a small random ring at screen centre, ready to hand off to the photo.
+    this.collect=0;this.collectTarget=0;
     // After stardust collapses back into a tree the garland is revealed from
     // the base upward along its helix, led by a bright teal climbing cap.
     // `?rise=` tunes the climb speed (units per second) for quick visual checks.
@@ -27,7 +30,7 @@ export class ParticleTree {
     const gl=this.gl;
     const vertex=`
       attribute vec3 aPosition; attribute vec3 aBurst; attribute vec4 aMeta;
-      uniform float uTime,uBurst,uAspect,uScale,uRotation,uDpr,uMotion,uLean;
+      uniform float uTime,uBurst,uAspect,uScale,uRotation,uDpr,uMotion,uLean,uCollect;
       varying float vAlpha,vKind,vSeed;
       void main(){
         float kind=aMeta.z; vec3 p=aPosition;
@@ -37,10 +40,14 @@ export class ParticleTree {
           vec2 q=aPosition.xy;
           q.x+=sin(uTime*.15+aMeta.w*30.0)*.012;
           q.y+=cos(uTime*.12+aMeta.w*23.0)*.012;
+          if(uCollect>0.001){
+            float ang=aMeta.w*6.2831853;
+            q=mix(q,vec2(cos(ang),sin(ang))*sqrt(fract(aMeta.w*131.7))*.058,uCollect);
+          }
           gl_Position=vec4(q,0.0,1.0);
-          gl_PointSize=clamp(aMeta.x*uDpr*1.5,0.8,6.0);
+          gl_PointSize=clamp(aMeta.x*uDpr*1.5,0.8,6.0)*(1.0-uCollect*.45);
           float twinkle=.65+.35*sin(uTime*(.8+aMeta.w)+aMeta.w*90.0);
-          vAlpha=aMeta.y*smoothstep(.04,.55,uBurst)*mix(1.0,twinkle,uMotion);
+          vAlpha=aMeta.y*smoothstep(.04,.55,uBurst)*mix(1.0,twinkle,uMotion)*(1.0-uCollect);
           vKind=5.0;vSeed=aMeta.w;
           return;
         }
@@ -64,11 +71,17 @@ export class ParticleTree {
           p.y+=sin(uTime*.6+aMeta.w*15.0)*.006*uMotion*(1.0-progress);
         }
         float depth=6.0-p.z;
-        gl_Position=vec4(p.x*uScale/uAspect/depth,(p.y+.04)*uScale/depth,0.0,1.0);
-        gl_PointSize=clamp(aMeta.x*uDpr*5.4/depth,0.8,38.0);
+        vec2 clip=vec2(p.x*uScale/uAspect/depth,(p.y+.04)*uScale/depth);
+        if(uCollect>0.001){
+          float ang=aMeta.w*6.2831853;
+          clip=mix(clip,vec2(cos(ang),sin(ang))*sqrt(fract(aMeta.w*131.7))*.058,uCollect);
+        }
+        gl_Position=vec4(clip,0.0,1.0);
+        gl_PointSize=clamp(aMeta.x*uDpr*5.4/depth,0.8,38.0)*(1.0-uCollect*.45);
         float twinkle=.7+.3*sin(uTime*(.7+aMeta.w)+aMeta.w*120.0);
         vAlpha=aMeta.y*mix(1.0,twinkle,uMotion);
         if(kind>.5&&kind<1.5)vAlpha*=mix(.08,1.0,smoothstep(0.0,.25,uBurst));
+        vAlpha*=1.0-uCollect;
         vKind=kind;vSeed=aMeta.w;
       }`;
     const fragment=`
@@ -140,7 +153,7 @@ export class ParticleTree {
     for(const [name,data,size] of [['aPosition',positions,3],['aBurst',burst,3],['aMeta',meta,4]]){
       const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);const location=gl.getAttribLocation(this.program,name);this.pointAttributes.push({buffer,location,size});
     }
-    this.uniforms={};for(const key of ['uTime','uBurst','uAspect','uScale','uRotation','uDpr','uMotion','uLean'])this.uniforms[key]=gl.getUniformLocation(this.program,key);
+    this.uniforms={};for(const key of ['uTime','uBurst','uAspect','uScale','uRotation','uDpr','uMotion','uLean','uCollect'])this.uniforms[key]=gl.getUniformLocation(this.program,key);
     gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE);gl.clearColor(5/255,7/255,8/255,1);
     this.initRibbon(compile);
     this.initAurora(compile);
@@ -150,7 +163,7 @@ export class ParticleTree {
     const gl=this.gl;
     const vertex=`
       attribute vec3 aPosition,aPrevious,aNext;attribute vec2 aEdge;attribute float aProgress;
-      uniform float uAspect,uScale,uRotation,uWidth,uOpacity,uBurst,uTailStart,uLean,uReveal;uniform vec2 uViewport;
+      uniform float uAspect,uScale,uRotation,uWidth,uOpacity,uBurst,uTailStart,uLean,uReveal,uCollect;uniform vec2 uViewport;
       varying float vEdge,vAlpha,vHead;
       vec3 rotate(vec3 p){p.xz=mat2(cos(uRotation),-sin(uRotation),sin(uRotation),cos(uRotation))*p.xz;return p;}
       vec2 project(vec3 p){return vec2(p.x*uScale/uAspect,(p.y+.04)*uScale)/(6.0-p.z);}
@@ -178,7 +191,7 @@ export class ParticleTree {
         // the taper bright for most of its length, then lets it slip away at the
         // very tip (additive blending makes a plain ramp look abruptly clipped).
         float tail=pow(1.0-smoothstep(uTailStart,1.0,aProgress),0.7);
-        vAlpha=uOpacity*aEdge.y*front*tail*shown*(1.0-smoothstep(0.0,.22,uBurst));
+        vAlpha=uOpacity*aEdge.y*front*tail*shown*(1.0-smoothstep(0.0,.22,uBurst))*(1.0-uCollect);
       }`;
     const fragment=`precision mediump float;varying float vEdge,vAlpha,vHead;
       void main(){float edge=1.0-smoothstep(.65,1.0,abs(vEdge));vec3 col=mix(vec3(.86,.96,1.0),vec3(.20,1.0,.82),vHead);gl_FragColor=vec4(col,edge*vAlpha*(1.0+vHead*.5));}`;
@@ -194,7 +207,7 @@ export class ParticleTree {
     const attributes=[];for(const [name,data,size] of [['aPosition',positions,3],['aPrevious',previous,3],['aNext',next,3],['aEdge',edges,2],['aProgress',progress,1]]){
       const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);attributes.push({buffer,location:gl.getAttribLocation(program,name),size});
     }
-    const uniforms={};for(const key of ['uAspect','uScale','uRotation','uWidth','uOpacity','uBurst','uViewport','uTailStart','uLean','uReveal'])uniforms[key]=gl.getUniformLocation(program,key);
+    const uniforms={};for(const key of ['uAspect','uScale','uRotation','uWidth','uOpacity','uBurst','uViewport','uTailStart','uLean','uReveal','uCollect'])uniforms[key]=gl.getUniformLocation(program,key);
     this.ribbon={program,attributes,uniforms,count:positions.length/3};
   }
   // Aurora: layered volumetric curtains. Each layer is a domain-warped ribbon
@@ -284,12 +297,14 @@ export class ParticleTree {
     if(value){this.reveal=0;this.revealing=false;}
     else if(this.reveal<1)this.revealing=true;
   }
+  setCollect(value){this.collectTarget=value?1:0;}
   draw(now){
     this.frame=0;if(!this.visible)return;
     const dt=this.last?Math.min((now-this.last)/1000,.06):.016;this.last=now;
     if(!this.reduced)this.elapsed+=dt;
     this.amount+=(this.target-this.amount)*(1-Math.exp(-dt*(this.reduced?9:2.5)));
     this.turn+=(this.handTurn-this.turn)*(1-Math.exp(-dt*4));
+    this.collect+=(this.collectTarget-this.collect)*(1-Math.exp(-dt*(this.reduced?12:4.5)));
     // 粒子基本聚拢后才开始爬升；reduced-motion 下直接呈现完整彩带。
     if(this.revealing){
       if(this.reduced)this.reveal=1;
@@ -311,7 +326,7 @@ export class ParticleTree {
       gl.viewport(0,0,W,H);gl.useProgram(a.program);
       for(let i=0;i<8;i++)gl.disableVertexAttribArray(i);
       gl.bindBuffer(gl.ARRAY_BUFFER,a.buffer);gl.enableVertexAttribArray(a.location);gl.vertexAttribPointer(a.location,2,gl.FLOAT,false,0,0);
-      gl.uniform1f(au.uTime,this.elapsed);gl.uniform1f(au.uAurora,aurora);gl.uniform1f(au.uAspect,this.width/this.height);
+      gl.uniform1f(au.uTime,this.elapsed);gl.uniform1f(au.uAurora,aurora*(1-this.collect*.75));gl.uniform1f(au.uAspect,this.width/this.height);
       gl.drawArrays(gl.TRIANGLES,0,6);
     }
 
@@ -320,14 +335,14 @@ export class ParticleTree {
     gl.uniform1f(u.uTime,this.elapsed);gl.uniform1f(u.uBurst,t);gl.uniform1f(u.uAspect,aspect);
     gl.uniform1f(u.uScale,scale);    gl.uniform1f(u.uRotation,this.elapsed*.075+this.turn);
     gl.uniform1f(u.uLean,this.turn*.12);
-    gl.uniform1f(u.uDpr,dpr);gl.uniform1f(u.uMotion,this.reduced?0:1);gl.drawArrays(gl.POINTS,0,this.count);
+    gl.uniform1f(u.uDpr,dpr);gl.uniform1f(u.uMotion,this.reduced?0:1);gl.uniform1f(u.uCollect,this.collect);gl.drawArrays(gl.POINTS,0,this.count);
     if(t<.23){
       const ribbon=this.ribbon,v=ribbon.uniforms;gl.useProgram(ribbon.program);this.bindAttributes(ribbon.attributes);
       gl.uniform1f(v.uAspect,aspect);gl.uniform1f(v.uScale,scale);gl.uniform1f(v.uRotation,this.elapsed*.075+this.turn);gl.uniform1f(v.uLean,this.turn*.12);
-      gl.uniform1f(v.uBurst,t);gl.uniform1f(v.uTailStart,this.tailStart);gl.uniform1f(v.uReveal,this.reveal);gl.uniform2f(v.uViewport,W/dpr,vh/dpr);
+      gl.uniform1f(v.uBurst,t);gl.uniform1f(v.uTailStart,this.tailStart);gl.uniform1f(v.uReveal,this.reveal);gl.uniform1f(v.uCollect,this.collect);gl.uniform2f(v.uViewport,W/dpr,vh/dpr);
       for(const [width,opacity]of [[8,.06],[3.4,.18],[1.2,1.]]){gl.uniform1f(v.uWidth,width);gl.uniform1f(v.uOpacity,opacity);gl.drawArrays(gl.TRIANGLES,0,ribbon.count);}
     }
-    this.canvas.dataset.mode=this.target?'stardust':'tree';
+    this.canvas.dataset.mode=this.collect>.5?'photo':(this.target?'stardust':'tree');
     this.frame=requestAnimationFrame(t=>this.draw(t));
   }
   dispose(){cancelAnimationFrame(this.frame);this.resizeObserver?.disconnect();document.removeEventListener('visibilitychange',this.visibility);}
