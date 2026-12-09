@@ -1,5 +1,5 @@
-import { ParticleTree } from './particles.js?v=2';
-import { classifyHand, GestureLatch } from './gesture.js?v=2';
+import { ParticleTree } from './particles.js?v=3';
+import { classifyHand, GestureLatch } from './gesture.js?v=3';
 
 const $=id=>document.getElementById(id);
 const status=$('status'),cameraButton=$('camera'),burstButton=$('burst'),video=$('camera-video'),panel=$('camera-panel'),handState=$('hand-state');
