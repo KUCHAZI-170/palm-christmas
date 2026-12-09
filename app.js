@@ -1,11 +1,12 @@
-import { ParticleTree } from './particles.js?v=3';
-import { classifyHand, GestureLatch } from './gesture.js?v=3';
+import { ParticleTree } from './particles.js?v=4';
+import { classifyHand, classifyPinch, GestureLatch } from './gesture.js?v=4';
 
 const $=id=>document.getElementById(id);
-const status=$('status'),cameraButton=$('camera'),burstButton=$('burst'),video=$('camera-video'),panel=$('camera-panel'),handState=$('hand-state');
+const status=$('status'),cameraButton=$('camera'),burstButton=$('burst'),video=$('camera-video'),panel=$('camera-panel'),handState=$('hand-state'),photoCard=$('photo-card');
 const tree=new ParticleTree($('tree'),{onError(){ $('render-error').hidden=false; burstButton.disabled=true;cameraButton.disabled=true; }});
 window.__tree=tree; // 调试/无头验证句柄：可直接读写 handTurn 驱动转向
 let scattered=false,cameraActive=false,starting=false,stream=null,landmarker=null,cameraGeneration=0,inferenceFrame=0,lastVideo=-1,lastDetect=0,lastSeen=0,pausedByVisibility=false;
+let photoMode=null; // null | 'front' | 'back'
 const latch=new GestureLatch();
 
 function setBurst(value,source='touch'){
@@ -17,6 +18,29 @@ function setBurst(value,source='touch'){
 }
 burstButton.addEventListener('click',()=>setBurst(!scattered));
 document.addEventListener('keydown',event=>{if(event.code==='Space'&&!['BUTTON','INPUT','SUMMARY','A'].includes(document.activeElement?.tagName)){event.preventDefault();setBurst(!scattered);}});
+
+// —— 捏合照片模式：粒子聚成圆照 → 翻面 → 张开手回到粒子 ——
+function enterPhoto(){
+  if(photoMode)return;
+  photoMode='front';photoCard.classList.remove('flipped');photoCard.classList.add('show');
+  tree.setCollect(true);
+  status.textContent='星光聚成一张照片。拇指碰中指翻到背面，张开手让它们回到星尘。';
+  handState.textContent='照片 · 正面';
+}
+function flipPhoto(){
+  if(!photoMode)return;
+  photoMode=photoMode==='front'?'back':'front';
+  photoCard.classList.toggle('flipped',photoMode==='back');
+  status.textContent=photoMode==='back'?'照片翻到了背面。':'照片翻回正面。';
+  handState.textContent=photoMode==='back'?'照片 · 背面':'照片 · 正面';
+}
+function exitPhoto(){
+  if(!photoMode)return;
+  photoMode=null;photoCard.classList.remove('show','flipped');tree.setCollect(false);
+  if(scattered)setBurst(false,'gesture');
+  status.textContent='星光回到你身边。张开手掌，再许一个愿。';
+}
+window.__photo={enter:enterPhoto,flip:flipPhoto,exit:exitPhoto,get mode(){return photoMode;}};
 
 async function createTracker(){
   if(landmarker)return landmarker;
@@ -37,7 +61,7 @@ function stopCamera(message='手势已关闭。仍可点击星光图标让树散
   cameraGeneration++;cameraActive=false;starting=false;cancelAnimationFrame(inferenceFrame);inferenceFrame=0;
   stream?.getTracks().forEach(track=>track.stop());stream=null;video.pause();video.srcObject=null;
   panel.hidden=true;cameraButton.disabled=false;setCameraButton(false);
-  latch.reset();tree.handTurn=0;status.textContent=message;lastVideo=-1;lastDetect=0;
+  exitPhoto();latch.reset();tree.handTurn=0;status.textContent=message;lastVideo=-1;lastDetect=0;
 }
 async function startCamera(){
   if(cameraActive||starting)return;
@@ -57,7 +81,7 @@ async function startCamera(){
     landmarker=tracker;cameraActive=true;starting=false;lastSeen=performance.now();latch.reset();
     stream.getVideoTracks()[0].addEventListener('ended',()=>{if(cameraActive)stopCamera('摄像头连接已结束，请重新启用手势。');},{once:true});
     cameraButton.disabled=false;setCameraButton(true);
-    status.textContent='将整只手放入画面。张开手掌爆散，握拳重新成树，左右移动让树跟着倾斜转向。';
+    status.textContent='张开手掌散成星尘，握拳成树。拇指碰食指把星光聚成照片，拇指碰中指翻面，张开手回到星尘。';
     inferenceFrame=requestAnimationFrame(trackHand);
   }catch(error){
     if(generation!==cameraGeneration)return;
@@ -90,15 +114,24 @@ function trackHand(now){
     try{
       const result=landmarker.detectForVideo(video,now),lm=result.landmarks?.[0];drawHand(lm);
       if(lm){
-        lastSeen=now;const candidate=classifyHand(lm),gesture=latch.update(candidate,now);
-        handState.textContent=candidate==='open'?'张开手掌 · 星尘':candidate==='fist'?'握拳 · 成树':'已发现手掌';
+        lastSeen=now;
+        // Pinch takes priority: a thumb-finger pinch also reads as a partial fist.
+        const candidate=classifyPinch(lm)||classifyHand(lm),gesture=latch.update(candidate,now);
+        if(!photoMode)handState.textContent=candidate==='pinch-index'?'拇指+食指 · 聚成照片':candidate==='pinch-middle'?'拇指+中指 · 翻面':candidate==='open'?'张开手掌 · 星尘':candidate==='fist'?'握拳 · 成树':'已发现手掌';
         // 预览是 scaleX(-1) 镜像显示的：手在预览左侧时 MediaPipe 原始 lm.x 偏大。
         // shader 中 x'=cos*x+sin*z（正角度=树正面往屏幕右移），因此 (.5-x) 让树正面/顶部朝手所在的一侧转。
         tree.handTurn=(.5-lm[9].x)*3;
-        if(gesture){setBurst(gesture==='open','gesture');status.textContent=gesture==='open'?'星光为你散开。轻轻握拳，让它重新成树。':'星光回到你身边。张开手掌，再许一个愿。';}
+        if(gesture){
+          if(gesture==='pinch-index')enterPhoto();
+          else if(gesture==='pinch-middle')flipPhoto();
+          else if(gesture==='open'){
+            if(photoMode)exitPhoto();
+            else{setBurst(true,'gesture');status.textContent='星光为你散开。轻轻握拳，让它重新成树。';}
+          }else if(gesture==='fist'&&!photoMode){setBurst(false,'gesture');status.textContent='星光回到你身边。张开手掌，再许一个愿。';}
+        }
       }else{
-        latch.reset();handState.textContent='将整只手放入画面';
-        if(now-lastSeen>2500)status.textContent='还没有看到手掌。请后退一点，让整只手出现在预览里。';
+        latch.reset();if(!photoMode)handState.textContent='将整只手放入画面';
+        if(!photoMode&&now-lastSeen>2500)status.textContent='还没有看到手掌。请后退一点，让整只手出现在预览里。';
       }
     }catch(error){console.error('Hand tracking:',error);stopCamera('手势识别暂时中断，请重新启用。仍可点击星光图标体验。');return;}
   }
