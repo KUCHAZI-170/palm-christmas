@@ -3,10 +3,17 @@ export class ParticleTree {
   constructor(canvas,{onError}={}) {
     this.canvas=canvas;this.gl=canvas.getContext('webgl',{alpha:false,antialias:false,powerPreference:'low-power'});
     this.amount=0;this.target=0;this.turn=0;this.handTurn=0;this.reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;this.elapsed=0;this.last=0;this.visible=true;
+    // After stardust collapses back into a tree the garland is revealed from
+    // the base upward along its helix, led by a bright teal climbing cap.
+    // `?rise=` tunes the climb speed (units per second) for quick visual checks.
+    this.reveal=1;this.revealing=false;
+    const params=new URLSearchParams(location.search);
+    const rise=Number(params.get('rise'));
+    this.riseSpeed=(rise>0&&rise<5)?rise:.34;
     // Progress along the garland where its final fade-out begins (1 = no fade).
     // Only the very tip dissolves; the rest of the garland keeps its full glow.
     // `?tail=` in the URL allows quick visual tuning without rebuilding.
-    const tail=Number(new URLSearchParams(location.search).get('tail'));
+    const tail=Number(params.get('tail'));
     this.tailStart=(tail>0&&tail<1)?tail:0.96;
     if(!this.gl){onError?.();return;}
     try{this.init();}catch(error){console.error('Particle renderer:',error);onError?.();return;}
@@ -143,8 +150,8 @@ export class ParticleTree {
     const gl=this.gl;
     const vertex=`
       attribute vec3 aPosition,aPrevious,aNext;attribute vec2 aEdge;attribute float aProgress;
-      uniform float uAspect,uScale,uRotation,uWidth,uOpacity,uBurst,uTailStart,uLean;uniform vec2 uViewport;
-      varying float vEdge,vAlpha;
+      uniform float uAspect,uScale,uRotation,uWidth,uOpacity,uBurst,uTailStart,uLean,uReveal;uniform vec2 uViewport;
+      varying float vEdge,vAlpha,vHead;
       vec3 rotate(vec3 p){p.xz=mat2(cos(uRotation),-sin(uRotation),sin(uRotation),cos(uRotation))*p.xz;return p;}
       vec2 project(vec3 p){return vec2(p.x*uScale/uAspect,(p.y+.04)*uScale)/(6.0-p.z);}
       void main(){
@@ -154,8 +161,16 @@ export class ParticleTree {
         vec2 center=project(p);
         vec2 tangent=(project(rotate(aNext))-project(rotate(aPrevious)))*uViewport;
         vec2 normal=normalize(vec2(-tangent.y,tangent.x));
-        center+=normal*aEdge.x*uWidth/uViewport;
-        gl_Position=vec4(center,0.0,1.0);vEdge=aEdge.x;
+        // aProgress: 0 at tree top, 1 at the base. The reveal head slides from
+        // base (1) to top (0); only the stretch beyond the head is lit, so the
+        // ribbon appears to spiral slowly upward. A teal, slightly wider cap
+        // rides the head like the glowing tip in the reference clips.
+        float head=1.0-uReveal*1.03;
+        float d=aProgress-head;
+        float shown=smoothstep(-0.012,0.02,d);
+        float cap=1.0-smoothstep(0.0,0.045,max(0.0,d));
+        center+=normal*aEdge.x*uWidth*(1.0+cap*2.4)/uViewport;
+        gl_Position=vec4(center,0.0,1.0);vEdge=aEdge.x;vHead=cap;
         float front=mix(.10,1.0,smoothstep(-.10,.15,p.z));
         // The last stretch of the garland dissolves into the night instead of
         // ending with a hard cut. Only alpha fades: colour, width, glow and
@@ -163,10 +178,10 @@ export class ParticleTree {
         // the taper bright for most of its length, then lets it slip away at the
         // very tip (additive blending makes a plain ramp look abruptly clipped).
         float tail=pow(1.0-smoothstep(uTailStart,1.0,aProgress),0.7);
-        vAlpha=uOpacity*aEdge.y*front*tail*(1.0-smoothstep(0.0,.22,uBurst));
+        vAlpha=uOpacity*aEdge.y*front*tail*shown*(1.0-smoothstep(0.0,.22,uBurst));
       }`;
-    const fragment=`precision mediump float;varying float vEdge,vAlpha;
-      void main(){float edge=1.0-smoothstep(.65,1.0,abs(vEdge));gl_FragColor=vec4(.86,.96,1.0,edge*vAlpha);}`;
+    const fragment=`precision mediump float;varying float vEdge,vAlpha,vHead;
+      void main(){float edge=1.0-smoothstep(.65,1.0,abs(vEdge));vec3 col=mix(vec3(.86,.96,1.0),vec3(.20,1.0,.82),vHead);gl_FragColor=vec4(col,edge*vAlpha*(1.0+vHead*.5));}`;
     const program=gl.createProgram();gl.attachShader(program,compile(gl.VERTEX_SHADER,vertex));gl.attachShader(program,compile(gl.FRAGMENT_SHADER,fragment));gl.linkProgram(program);
     if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
     const positions=[],previous=[],next=[],edges=[],progress=[],steps=1280;
@@ -179,7 +194,7 @@ export class ParticleTree {
     const attributes=[];for(const [name,data,size] of [['aPosition',positions,3],['aPrevious',previous,3],['aNext',next,3],['aEdge',edges,2],['aProgress',progress,1]]){
       const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);attributes.push({buffer,location:gl.getAttribLocation(program,name),size});
     }
-    const uniforms={};for(const key of ['uAspect','uScale','uRotation','uWidth','uOpacity','uBurst','uViewport','uTailStart','uLean'])uniforms[key]=gl.getUniformLocation(program,key);
+    const uniforms={};for(const key of ['uAspect','uScale','uRotation','uWidth','uOpacity','uBurst','uViewport','uTailStart','uLean','uReveal'])uniforms[key]=gl.getUniformLocation(program,key);
     this.ribbon={program,attributes,uniforms,count:positions.length/3};
   }
   // Aurora: layered volumetric curtains. Each layer is a domain-warped ribbon
@@ -262,13 +277,25 @@ export class ParticleTree {
     this.canvas.width=Math.round(r.width*this.dpr);this.canvas.height=Math.round(r.height*this.dpr);
     this.gl.viewport(0,0,this.canvas.width,this.canvas.height);
   }
-  setBurst(value){this.target=value?1:0;}
+  setBurst(value){
+    this.target=value?1:0;
+    // 爆散瞬间把彩带收回（星尘接管画面）；恢复时保持收起，等粒子基本聚拢
+    // （amount 降到阈值以下）再让丝带从树底沿螺旋缓缓爬升到树顶。
+    if(value){this.reveal=0;this.revealing=false;}
+    else if(this.reveal<1)this.revealing=true;
+  }
   draw(now){
     this.frame=0;if(!this.visible)return;
     const dt=this.last?Math.min((now-this.last)/1000,.06):.016;this.last=now;
     if(!this.reduced)this.elapsed+=dt;
     this.amount+=(this.target-this.amount)*(1-Math.exp(-dt*(this.reduced?9:2.5)));
     this.turn+=(this.handTurn-this.turn)*(1-Math.exp(-dt*4));
+    // 粒子基本聚拢后才开始爬升；reduced-motion 下直接呈现完整彩带。
+    if(this.revealing){
+      if(this.reduced)this.reveal=1;
+      else if(this.amount<.28)this.reveal=Math.min(1,this.reveal+dt*this.riseSpeed);
+      if(this.reveal>=1)this.revealing=false;
+    }
     const gl=this.gl,u=this.uniforms,t=this.amount,dpr=this.dpr,W=this.canvas.width,H=this.canvas.height;
     gl.clear(gl.COLOR_BUFFER_BIT);
 
@@ -297,7 +324,7 @@ export class ParticleTree {
     if(t<.23){
       const ribbon=this.ribbon,v=ribbon.uniforms;gl.useProgram(ribbon.program);this.bindAttributes(ribbon.attributes);
       gl.uniform1f(v.uAspect,aspect);gl.uniform1f(v.uScale,scale);gl.uniform1f(v.uRotation,this.elapsed*.075+this.turn);gl.uniform1f(v.uLean,this.turn*.12);
-      gl.uniform1f(v.uBurst,t);gl.uniform1f(v.uTailStart,this.tailStart);gl.uniform2f(v.uViewport,W/dpr,vh/dpr);
+      gl.uniform1f(v.uBurst,t);gl.uniform1f(v.uTailStart,this.tailStart);gl.uniform1f(v.uReveal,this.reveal);gl.uniform2f(v.uViewport,W/dpr,vh/dpr);
       for(const [width,opacity]of [[8,.06],[3.4,.18],[1.2,1.]]){gl.uniform1f(v.uWidth,width);gl.uniform1f(v.uOpacity,opacity);gl.drawArrays(gl.TRIANGLES,0,ribbon.count);}
     }
     this.canvas.dataset.mode=this.target?'stardust':'tree';
