@@ -16,15 +16,16 @@ button:disabled{opacity:.65;cursor:wait}
 #render-error{position:absolute;top:45%;left:20px;right:20px;line-height:1.8;text-align:center;color:var(--muted);font-size:16px}
 
 /* 捏合手势：粒子聚到屏幕中心后，圆形照片从中心放大浮现，拇指+中指可翻面 */
-#photo-card{position:absolute;z-index:2;left:50%;top:44%;width:min(60vmin,400px);height:min(60vmin,400px);margin:calc(min(60vmin,400px)/-2) 0 0 calc(min(60vmin,400px)/-2);perspective:1200px;opacity:0;transform:scale(.3);transition:opacity .5s ease,transform .75s cubic-bezier(.16,.84,.3,1);pointer-events:none}
+#photo-card{position:absolute;z-index:2;left:50%;top:44%;width:min(60vmin,400px);height:min(60vmin,400px);margin:calc(min(60vmin,400px)/-2) 0 0 calc(min(60vmin,400px)/-2);opacity:0;transform:scale(.3);transition:opacity .5s ease,transform .75s cubic-bezier(.16,.84,.3,1);pointer-events:none}
 #photo-card.show{opacity:1;transform:scale(1)}
-#photo-card.show.flipped{transform:scale(1) rotateY(180deg)}
-.photo-face{position:absolute;inset:0;border-radius:50%;overflow:hidden;backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 0 0 2px rgba(212,238,248,.42),0 0 46px rgba(120,190,230,.3),inset 0 0 44px rgba(0,0,0,.35)}
+/* 翻面用 2D 压扁动画模拟（比 3D backface 在所有浏览器/无头环境都稳），中点由 JS 切换可见面 */
+#photo-card.flipping{animation:photoFlip .52s ease}
+@keyframes photoFlip{0%{transform:scale(1)}50%{transform:scale(.06,1)}100%{transform:scale(1)}}
+.photo-face{position:absolute;inset:0;border-radius:50%;overflow:hidden;opacity:0;transition:opacity .12s;box-shadow:0 0 0 2px rgba(212,238,248,.42),0 0 46px rgba(120,190,230,.3),inset 0 0 44px rgba(0,0,0,.35)}
+.photo-face.active{opacity:1}
 .photo-face img{width:100%;height:100%;object-fit:cover;display:block;filter:brightness(1.24) contrast(1.06)}
-.photo-back{transform:rotateY(180deg)}
-/* 背面暂用同图滤镜占位，第二张照片到位后替换 src 即可 */
-.photo-back img{filter:sepia(.5) hue-rotate(155deg) saturate(1.25) brightness(1.14) contrast(1.05)}
-.photo-back::after{content:"背面 · 待替换";position:absolute;left:0;right:0;bottom:16%;text-align:center;font-size:12px;letter-spacing:.16em;color:#fff;background:rgba(0,0,0,.42);padding:5px 0;text-shadow:0 1px 6px rgba(0,0,0,.9)}
+/* 背面是白底手绘线稿：不提亮，保留干净白底，圆外由 inset 阴影压出质感 */
+.photo-back img{filter:none}
 
 .experience-footer{position:absolute;z-index:3;bottom:max(18px,env(safe-area-inset-bottom));left:18px;right:18px;text-align:center;pointer-events:none}
 .experience-footer h1{font:400 clamp(48px,8vw,92px)/1.2 Christmas,"Segoe Script","Brush Script MT",cursive;letter-spacing:0;color:#eaf8ff;margin:0 0 2px;text-shadow:0 1px 16px #050708,0 2px 28px #9ed6f355}
