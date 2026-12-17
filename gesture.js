@@ -28,12 +28,13 @@ export function classifyPinch(lm) {
   return null;
 }
 
-// Require a stable candidate, with a short cooldown to prevent noisy flicker.
+// Require a brief stable candidate + short cooldown to prevent flicker, but keep
+// it responsive: ~130ms settle and ~340ms cooldown feel immediate by hand.
 export class GestureLatch {
   constructor(){this.candidate='neutral';this.since=0;this.lastChange=-1000;this.value='neutral';}
   update(next,now){
     if(next!==this.candidate){this.candidate=next;this.since=now;}
-    if(next!=='neutral'&&next!==this.value&&now-this.since>=180&&now-this.lastChange>=420){this.value=next;this.lastChange=now;return next;}
+    if(next!=='neutral'&&next!==this.value&&now-this.since>=130&&now-this.lastChange>=340){this.value=next;this.lastChange=now;return next;}
     return null;
   }
   reset(){this.candidate=this.value='neutral';this.since=0;this.lastChange=-1000;}
