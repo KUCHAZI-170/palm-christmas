@@ -1,5 +1,5 @@
-import { ParticleTree } from './particles.js?v=5';
-import { classifyHand, classifyPinch, GestureLatch } from './gesture.js?v=5';
+import { ParticleTree } from './particles.js?v=6';
+import { classifyHand, classifyPinch, GestureLatch } from './gesture.js?v=6';
 
 const $=id=>document.getElementById(id);
 const status=$('status'),cameraButton=$('camera'),burstButton=$('burst'),video=$('camera-video'),panel=$('camera-panel'),handState=$('hand-state'),photoCard=$('photo-card');
@@ -7,7 +7,8 @@ const photoFaces=photoCard.querySelectorAll('.photo-face'); // [0]=正面 [1]=�
 let flipTimer=0;
 const tree=new ParticleTree($('tree'),{onError(){ $('render-error').hidden=false; burstButton.disabled=true;cameraButton.disabled=true; }});
 window.__tree=tree; // 调试/无头验证句柄：可直接读写 handTurn 驱动转向
-let scattered=false,cameraActive=false,starting=false,stream=null,landmarker=null,cameraGeneration=0,inferenceFrame=0,lastVideo=-1,lastDetect=0,lastSeen=0,pausedByVisibility=false;
+let scattered=false,cameraActive=false,starting=false,stream=null,landmarker=null,cameraGeneration=0,inferenceFrame=0,lastVideo=-1,lastDetect=0,lastSeen=0,pausedByVisibility=false,missFrames=0;
+const MISS_LIMIT=5; // 连续漏检超过 5 帧（约 375ms）才判定手真正离开，容忍偶发抖动/漏检
 let photoMode=null; // null | 'front' | 'back'
 const latch=new GestureLatch();
 
@@ -52,7 +53,9 @@ async function createTracker(){
   if(landmarker)return landmarker;
   const {FilesetResolver,HandLandmarker}=await import('./vendor/vision_bundle.mjs');
   const files=await FilesetResolver.forVisionTasks(new URL('./vendor',import.meta.url).href);
-  const options={baseOptions:{modelAssetPath:new URL('./vendor/hand_landmarker.task',import.meta.url).href,delegate:'GPU'},runningMode:'VIDEO',numHands:1,minHandDetectionConfidence:.6,minHandPresenceConfidence:.6,minTrackingConfidence:.55};
+  // 识别灵敏度：降低三个置信度阈值，让远处/弱光/快速移动的手也能稳定识别。
+  // 检测阈值 .5、存在阈值 .5、跟踪阈值 .45（跟踪一旦锁定就更容易保持）。
+  const options={baseOptions:{modelAssetPath:new URL('./vendor/hand_landmarker.task',import.meta.url).href,delegate:'GPU'},runningMode:'VIDEO',numHands:1,minHandDetectionConfidence:.5,minHandPresenceConfidence:.5,minTrackingConfidence:.45};
   try{return await HandLandmarker.createFromOptions(files,options);}
   catch{options.baseOptions.delegate='CPU';return await HandLandmarker.createFromOptions(files,options);}
 }
@@ -67,7 +70,7 @@ function stopCamera(message='手势已关闭。仍可点击星光图标让树散
   cameraGeneration++;cameraActive=false;starting=false;cancelAnimationFrame(inferenceFrame);inferenceFrame=0;
   stream?.getTracks().forEach(track=>track.stop());stream=null;video.pause();video.srcObject=null;
   panel.hidden=true;cameraButton.disabled=false;setCameraButton(false);
-  exitPhoto();latch.reset();tree.handTurn=0;status.textContent=message;lastVideo=-1;lastDetect=0;
+  exitPhoto();latch.reset();tree.handTurn=0;status.textContent=message;lastVideo=-1;lastDetect=0;missFrames=0;
 }
 async function startCamera(){
   if(cameraActive||starting)return;
@@ -78,13 +81,14 @@ async function startCamera(){
   status.textContent='请允许使用摄像头。画面只在本机处理。';
   let requestedStream;
   try{
-    requestedStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'user',width:{ideal:480},height:{ideal:360},frameRate:{ideal:24,max:30}}});
+    // 640×480 让手部关键点更清晰，识别更稳；ideal 是软约束，设备会自动权衡性能。
+    requestedStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'user',width:{ideal:640},height:{ideal:480},frameRate:{ideal:24,max:30}}});
     if(generation!==cameraGeneration){requestedStream.getTracks().forEach(t=>t.stop());return;}
     stream=requestedStream;video.srcObject=stream;await video.play();
     panel.hidden=false;status.textContent='正在准备手势识别，首次启动需要几秒钟。';
     const tracker=await createTracker();
     if(generation!==cameraGeneration){if(tracker!==landmarker)tracker.close();return;}
-    landmarker=tracker;cameraActive=true;starting=false;lastSeen=performance.now();latch.reset();
+    landmarker=tracker;cameraActive=true;starting=false;lastSeen=performance.now();latch.reset();missFrames=0;
     stream.getVideoTracks()[0].addEventListener('ended',()=>{if(cameraActive)stopCamera('摄像头连接已结束，请重新启用手势。');},{once:true});
     cameraButton.disabled=false;setCameraButton(true);
     status.textContent='张开手掌散成星尘，握拳成树。拇指碰食指把星光聚成照片，拇指碰中指翻面，张开手回到星尘。';
@@ -120,7 +124,7 @@ function trackHand(now){
     try{
       const result=landmarker.detectForVideo(video,now),lm=result.landmarks?.[0];drawHand(lm);
       if(lm){
-        lastSeen=now;
+        missFrames=0;lastSeen=now;
         // Pinch takes priority: a thumb-finger pinch also reads as a partial fist.
         const candidate=classifyPinch(lm)||classifyHand(lm),gesture=latch.update(candidate,now);
         if(!photoMode)handState.textContent=candidate==='pinch-index'?'拇指+食指 · 聚成照片':candidate==='pinch-middle'?'拇指+中指 · 翻面':candidate==='open'?'张开手掌 · 星尘':candidate==='fist'?'握拳 · 成树':'已发现手掌';
@@ -135,7 +139,8 @@ function trackHand(now){
             else{setBurst(true,'gesture');status.textContent='星光为你散开。轻轻握拳，让它重新成树。';}
           }else if(gesture==='fist'&&!photoMode){setBurst(false,'gesture');status.textContent='星光回到你身边。张开手掌，再许一个愿。';}
         }
-      }else{
+      }else if(++missFrames>=MISS_LIMIT){
+        // 偶发漏检（<MISS_LIMIT 帧）不打断手势，避免手轻微抖动就把已累积的稳定状态清零。
         latch.reset();if(!photoMode)handState.textContent='将整只手放入画面';
         if(!photoMode&&now-lastSeen>2500)status.textContent='还没有看到手掌。请后退一点，让整只手出现在预览里。';
       }
