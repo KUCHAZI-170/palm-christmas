@@ -15,6 +15,7 @@ let photoMode=null; // null | 'front' | 'back'
 const latch=new GestureLatch();
 
 function setBurst(value,source='touch'){
+  if (!value && photoMode) exitPhoto(false);
   scattered=value;tree.setBurst(value);
   const label=value?'让星光成树':'让星光散开';
   burstButton.setAttribute('aria-pressed',String(value));
@@ -24,17 +25,16 @@ function setBurst(value,source='touch'){
 burstButton.addEventListener('click',()=>setBurst(!scattered));
 document.addEventListener('keydown',event=>{if(event.code==='Space'&&!['BUTTON','INPUT','SUMMARY','A'].includes(document.activeElement?.tagName)){event.preventDefault();setBurst(!scattered);}});
 
-// —— 捏合照片模式：粒子聚成圆照 → 翻面 → 张开手回到粒子 ——
+// The photo is an overlay on the stardust scene.
 function showFace(mode){const back=mode==='back';photoFaces[0].classList.toggle('active',!back);photoFaces[1].classList.toggle('active',back);}
 function enterPhoto(){
-  if(photoMode)return;
+  if (!scattered || photoMode) return;
   photoMode='front';clearTimeout(flipTimer);photoCard.classList.remove('flipping');showFace('front');photoCard.classList.add('show');
-  tree.setCollect(true);
-  status.textContent='星光聚成一张照片。拇指碰中指翻到背面，张开手让它们回到星尘。';
+  status.textContent='照片已打开。拇指碰中指翻面，张开手关闭照片。';
   handState.textContent='照片 · 正面';
 }
 function flipPhoto(){
-  if(!photoMode)return;
+  if (!scattered || !photoMode) return;
   photoMode=photoMode==='front'?'back':'front';
   const mode=photoMode;
   // 2D 压扁动画：中点（约 260ms）切换 visible 面，视觉上像翻到背面
@@ -43,10 +43,10 @@ function flipPhoto(){
   status.textContent=mode==='back'?'照片翻到了背面。':'照片翻回正面。';
   handState.textContent=mode==='back'?'照片 · 背面':'照片 · 正面';
 }
-function exitPhoto(){
+function exitPhoto(restoreTree = true){
   if(!photoMode)return;
-  photoMode=null;clearTimeout(flipTimer);photoCard.classList.remove('show','flipping','flipped');showFace('front');tree.setCollect(false);
-  if(scattered)setBurst(false,'gesture');
+  photoMode=null;clearTimeout(flipTimer);photoCard.classList.remove('show','flipping','flipped');showFace('front');
+  if (restoreTree) setBurst(false,'gesture');
   status.textContent='星光回到你身边。张开手掌，再许一个愿。';
 }
 window.__photo={enter:enterPhoto,flip:flipPhoto,exit:exitPhoto,get mode(){return photoMode;}};
@@ -71,11 +71,13 @@ function handleHand(landmarks, now) {
   }
 
   missFrames = 0;
-  const candidate = classifyPinch(landmarks) || classifyHand(landmarks);
+  const pinch = classifyPinch(landmarks);
+  const canUsePinch = scattered && (pinch === 'pinch-index' || photoMode !== null);
+  const candidate = pinch ? (canUsePinch ? pinch : 'neutral') : classifyHand(landmarks);
   const gesture = latch.update(candidate, now);
   if (!photoMode) {
     const labels = {
-      'pinch-index': '拇指+食指 · 聚成照片',
+      'pinch-index': '拇指+食指 · 打开照片',
       'pinch-middle': '拇指+中指 · 翻面',
       open: '张开手掌 · 星尘',
       fist: '握拳 · 成树',
