@@ -1,17 +1,23 @@
 import { ParticleTree } from './particles.js?v=7';
-import { classifyHand, classifyPinch, GestureLatch } from './gesture.js?v=7';
+import { classifyHand, classifyPinch, GestureLatch } from './gesture.js?v=9';
 import { createHandCamera } from './camera.js?v=7';
 
 const $=id=>document.getElementById(id);
 const status=$('status'),cameraButton=$('camera'),burstButton=$('burst'),video=$('camera-video'),panel=$('camera-panel'),handState=$('hand-state'),photoCard=$('photo-card');
 const cameraNotice = $('camera-notice');
 const photoFaces=photoCard.querySelectorAll('.photo-face'); // [0]=正面 [1]=背面
+const photoImages = Array.from(photoFaces, face => face.querySelector('img'));
+const photoPairs = [
+  photoImages.map(image => image.getAttribute('src')),
+  ['./vendor/ph_4dac1f936c28417fb2a4.jpg', './vendor/ph_c8f3ad01e74b49d8aa2c.png'],
+];
 let flipTimer=0;
 const tree=new ParticleTree($('tree'),{onError(){ $('render-error').hidden=false; burstButton.disabled=true;cameraButton.disabled=true; }});
 window.__tree=tree; // 调试/无头验证句柄：可直接读写 handTurn 驱动转向
 let scattered=false,missFrames=0;
 const MISS_LIMIT=5; // 连续漏检超过 5 帧（约 375ms）才判定手真正离开，容忍偶发抖动/漏检
 let photoMode=null; // null | 'front' | 'back'
+let photoIndex = 0;
 const latch=new GestureLatch();
 
 function setBurst(value,source='touch'){
@@ -28,10 +34,15 @@ document.addEventListener('keydown',event=>{if(event.code==='Space'&&!['BUTTON',
 // The photo is an overlay on the stardust scene.
 function showFace(mode){const back=mode==='back';photoFaces[0].classList.toggle('active',!back);photoFaces[1].classList.toggle('active',back);}
 function enterPhoto(){
-  if (!scattered || photoMode) return;
+  if (!scattered) return;
+  photoIndex = photoMode ? (photoIndex + 1) % photoPairs.length : 0;
+  photoCard.classList.toggle('second-photo', photoIndex === 1);
+  photoImages.forEach((image, side) => {
+    image.src = photoPairs[photoIndex][side];
+  });
   photoMode='front';clearTimeout(flipTimer);photoCard.classList.remove('flipping');showFace('front');photoCard.classList.add('show');
-  status.textContent='照片已打开。拇指碰中指翻面，张开手关闭照片。';
-  handState.textContent='照片 · 正面';
+  status.textContent=`已打开第 ${photoIndex + 1} 组照片。拇指碰食指换组，拇指碰中指翻面。`;
+  handState.textContent=`照片 ${photoIndex + 1} · 正面`;
 }
 function flipPhoto(){
   if (!scattered || !photoMode) return;
@@ -41,7 +52,7 @@ function flipPhoto(){
   photoCard.classList.remove('flipping');void photoCard.offsetWidth;photoCard.classList.add('flipping');
   clearTimeout(flipTimer);flipTimer=setTimeout(()=>{showFace(mode);},260);
   status.textContent=mode==='back'?'照片翻到了背面。':'照片翻回正面。';
-  handState.textContent=mode==='back'?'照片 · 背面':'照片 · 正面';
+  handState.textContent=`照片 ${photoIndex + 1} · ${mode === 'back' ? '背面' : '正面'}`;
 }
 function exitPhoto(restoreTree = true){
   if(!photoMode)return;

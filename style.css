@@ -26,6 +26,8 @@ button:disabled{opacity:.65;cursor:wait}
 .photo-face img{width:100%;height:100%;object-fit:cover;display:block;filter:brightness(1.24) contrast(1.06)}
 /* 背面是白底手绘线稿：不提亮，保留干净白底，圆外由 inset 阴影压出质感 */
 .photo-back img{filter:none}
+.second-photo .photo-front img{object-position:center 69%;filter:none}
+.second-photo .photo-back img{object-fit:contain;padding:12%;background:#fff}
 
 .experience-footer{position:absolute;z-index:3;bottom:max(18px,env(safe-area-inset-bottom));left:18px;right:18px;text-align:center;pointer-events:none}
 .experience-footer h1{font:400 clamp(48px,8vw,92px)/1.2 Christmas,"Segoe Script","Brush Script MT",cursive;letter-spacing:0;color:#eaf8ff;margin:0 0 2px;text-shadow:0 1px 16px #050708,0 2px 28px #9ed6f355}

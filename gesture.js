@@ -34,6 +34,9 @@ export class GestureLatch {
   constructor(){this.candidate='neutral';this.since=0;this.lastChange=-1000;this.value='neutral';}
   update(next,now){
     if(next!==this.candidate){this.candidate=next;this.since=now;}
+    if (next === 'neutral' && now - this.since >= 130 && this.value.startsWith('pinch-')) {
+      this.value = 'neutral';
+    }
     if(next!=='neutral'&&next!==this.value&&now-this.since>=130&&now-this.lastChange>=340){this.value=next;this.lastChange=now;return next;}
     return null;
   }
