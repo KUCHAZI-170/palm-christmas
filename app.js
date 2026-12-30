@@ -14,6 +14,22 @@ const photoPairs = [
   ['./vendor/ph_eb54d3618f0f4c6ba192.jpg', './vendor/ph_c8f3ad01e74b49d8aa2c.png'],
   ['./vendor/ph_8aa023f41fb3427e91d4.jpg', './vendor/ph_c8f3ad01e74b49d8aa2c.png'],
   ['./vendor/ph_f926187b5d8a4ff18d36.jpg', './vendor/ph_c8f3ad01e74b49d8aa2c.png'],
+  ['./vendor/ph_ece0a567b33c44b8aeec.jpg', './vendor/ph_c8f3ad01e74b49d8aa2c.png'],
+  ['./vendor/ph_a43837ed38704a0690dd.jpg', './vendor/ph_c8f3ad01e74b49d8aa2c.png'],
+  ['./vendor/ph_823984acf82546e1a023.jpg', './vendor/ph_c8f3ad01e74b49d8aa2c.png'],
+  ['./vendor/ph_886953727c214db9a783.jpg', './vendor/ph_c8f3ad01e74b49d8aa2c.png'],
+  ['./vendor/ph_ea7d747ffebe4844adcf.jpg', './vendor/ph_c8f3ad01e74b49d8aa2c.png'],
+  ['./vendor/ph_19552d442f944764a3bc.jpg', './vendor/ph_c8f3ad01e74b49d8aa2c.png'],
+  ['./vendor/ph_3e91a5a5484f457c9c97.jpg', './vendor/ph_c8f3ad01e74b49d8aa2c.png'],
+  ['./vendor/ph_ac54fa4fb10745c4bed0.jpg', './vendor/ph_c8f3ad01e74b49d8aa2c.png'],
+  ['./vendor/ph_43d50f8ea99e4f8f9c45.jpg', './vendor/ph_c8f3ad01e74b49d8aa2c.png'],
+  ['./vendor/ph_3b373c29084d442a8951.jpg', './vendor/ph_c8f3ad01e74b49d8aa2c.png'],
+  ['./vendor/ph_224b2a4428b14af08e2b.jpg', './vendor/ph_c8f3ad01e74b49d8aa2c.png'],
+  ['./vendor/ph_ed74b2eeb5164b37a1f2.jpg', './vendor/ph_c8f3ad01e74b49d8aa2c.png'],
+  ['./vendor/ph_bd736bdf03d043d7a256.jpg', './vendor/ph_c8f3ad01e74b49d8aa2c.png'],
+  ['./vendor/ph_cde0e5a9aae74c78b5d5.jpg', './vendor/ph_c8f3ad01e74b49d8aa2c.png'],
+  ['./vendor/ph_bb3ba811a1a646d19f08.jpg', './vendor/ph_c8f3ad01e74b49d8aa2c.png'],
+  ['./vendor/ph_b486aa5754994986ab2d.jpg', './vendor/ph_c8f3ad01e74b49d8aa2c.png'],
 ];
 let flipTimer=0;
 const tree=new ParticleTree($('tree'),{onError(){ $('render-error').hidden=false; burstButton.disabled=true;cameraButton.disabled=true; }});
