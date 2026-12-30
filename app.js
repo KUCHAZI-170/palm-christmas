@@ -10,6 +10,10 @@ const photoImages = Array.from(photoFaces, face => face.querySelector('img'));
 const photoPairs = [
   photoImages.map(image => image.getAttribute('src')),
   ['./vendor/ph_4dac1f936c28417fb2a4.jpg', './vendor/ph_c8f3ad01e74b49d8aa2c.png'],
+  ['./vendor/ph_3278de13e1a14a45b302.jpg', './vendor/ph_c8f3ad01e74b49d8aa2c.png'],
+  ['./vendor/ph_eb54d3618f0f4c6ba192.jpg', './vendor/ph_c8f3ad01e74b49d8aa2c.png'],
+  ['./vendor/ph_8aa023f41fb3427e91d4.jpg', './vendor/ph_c8f3ad01e74b49d8aa2c.png'],
+  ['./vendor/ph_f926187b5d8a4ff18d36.jpg', './vendor/ph_c8f3ad01e74b49d8aa2c.png'],
 ];
 let flipTimer=0;
 const tree=new ParticleTree($('tree'),{onError(){ $('render-error').hidden=false; burstButton.disabled=true;cameraButton.disabled=true; }});
@@ -36,7 +40,8 @@ function showFace(mode){const back=mode==='back';photoFaces[0].classList.toggle(
 function enterPhoto(){
   if (!scattered) return;
   photoIndex = photoMode ? (photoIndex + 1) % photoPairs.length : 0;
-  photoCard.classList.toggle('second-photo', photoIndex === 1);
+  photoCard.classList.toggle('second-photo', photoIndex > 0);
+  photoImages[0].style.objectPosition = photoIndex === 1 ? 'center 69%' : 'center';
   photoImages.forEach((image, side) => {
     image.src = photoPairs[photoIndex][side];
   });
