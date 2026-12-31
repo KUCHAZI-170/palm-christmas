@@ -42,3 +42,22 @@ export class GestureLatch {
   }
   reset(){this.candidate=this.value='neutral';this.since=0;this.lastChange=-1000;}
 }
+
+// A held pinch, ambiguous fist, or lost tracking never counts as a release.
+export class IndexPinchLatch {
+  constructor(){this.armed=true;this.candidate=null;this.since=0;this.lastChange=-1000;}
+  update(lm,now){
+    const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
+    const gap=distance(lm[4],lm[8])/Math.max(distance(lm[0],lm[9]),.025);
+    const next=gap>.55?'released':classifyPinch(lm)==='pinch-index'?'contact':null;
+    if(next!==this.candidate){this.candidate=next;this.since=now;}
+    if(!next||now-this.since<130)return false;
+    if(next==='released')this.armed=true;
+    if(next==='contact'&&this.armed&&now-this.lastChange>=340){
+      this.armed=false;this.lastChange=now;return true;
+    }
+    return false;
+  }
+  miss(){this.candidate=null;}
+  reset(){this.armed=true;this.candidate=null;this.since=0;this.lastChange=-1000;}
+}

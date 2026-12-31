@@ -1,5 +1,5 @@
 import { ParticleTree } from './particles.js?v=7';
-import { classifyHand, classifyPinch, GestureLatch } from './gesture.js?v=9';
+import { classifyHand, classifyPinch, GestureLatch, IndexPinchLatch } from './gesture.js?v=13';
 import { createHandCamera } from './camera.js?v=7';
 
 const $=id=>document.getElementById(id);
@@ -39,6 +39,7 @@ const MISS_LIMIT=5; // 连续漏检超过 5 帧（约 375ms）才判定手真正
 let photoMode=null; // null | 'front' | 'back'
 let photoIndex = 0;
 const latch=new GestureLatch();
+const indexPinch=new IndexPinchLatch();
 
 function setBurst(value,source='touch'){
   if (!value && photoMode) exitPhoto(false);
@@ -55,14 +56,23 @@ document.addEventListener('keydown',event=>{if(event.code==='Space'&&!['BUTTON',
 function showFace(mode){const back=mode==='back';photoFaces[0].classList.toggle('active',!back);photoFaces[1].classList.toggle('active',back);}
 function enterPhoto(){
   if (!scattered) return;
-  photoIndex = photoMode ? (photoIndex + 1) % photoPairs.length : 0;
+  if (photoMode && photoIndex === photoPairs.length - 1) {
+    exitPhoto(false);
+    latch.reset();
+    status.textContent='照片已全部展示。可以继续张掌、握拳，或再次捏合食指从第一张开始。';
+    handState.textContent='照片展示完成';
+    return;
+  }
+  photoIndex = photoMode ? photoIndex + 1 : 0;
   photoCard.classList.toggle('second-photo', photoIndex > 0);
   photoImages[0].style.objectPosition = photoIndex === 1 ? 'center 69%' : 'center';
   photoImages.forEach((image, side) => {
     image.src = photoPairs[photoIndex][side];
   });
   photoMode='front';clearTimeout(flipTimer);photoCard.classList.remove('flipping');showFace('front');photoCard.classList.add('show');
-  status.textContent=`已打开第 ${photoIndex + 1} 组照片。拇指碰食指换组，拇指碰中指翻面。`;
+  status.textContent=photoIndex===photoPairs.length-1
+    ?'这是最后一张照片。拇指碰中指翻面，松开食指后再次捏合结束展示。'
+    :`照片 ${photoIndex + 1}/${photoPairs.length}。松开食指后再次捏合切换下一张，拇指碰中指翻面。`;
   handState.textContent=`照片 ${photoIndex + 1} · 正面`;
 }
 function flipPhoto(){
@@ -79,7 +89,7 @@ function exitPhoto(restoreTree = true){
   if(!photoMode)return;
   photoMode=null;clearTimeout(flipTimer);photoCard.classList.remove('show','flipping','flipped');showFace('front');
   if (restoreTree) setBurst(false,'gesture');
-  status.textContent='星光回到你身边。张开手掌，再许一个愿。';
+  status.textContent=restoreTree?'星光回到你身边。张开手掌，再许一个愿。':'照片已收起，星尘仍在你身边。';
 }
 window.__photo={enter:enterPhoto,flip:flipPhoto,exit:exitPhoto,get mode(){return photoMode;}};
 
@@ -95,6 +105,7 @@ function drawHand(lm){
 function handleHand(landmarks, now) {
   drawHand(landmarks);
   if (!landmarks) {
+    indexPinch.miss();
     if (++missFrames === MISS_LIMIT) {
       latch.reset();
       if (!photoMode) handState.textContent = '将整只手放入画面';
@@ -104,8 +115,15 @@ function handleHand(landmarks, now) {
 
   missFrames = 0;
   const pinch = classifyPinch(landmarks);
-  const canUsePinch = scattered && (pinch === 'pinch-index' || photoMode !== null);
-  const candidate = pinch ? (canUsePinch ? pinch : 'neutral') : classifyHand(landmarks);
+  const nextPhoto = indexPinch.update(landmarks,now);
+  if (photoMode) {
+    const gesture=latch.update(pinch==='pinch-middle'?'pinch-middle':'neutral',now);
+    if(nextPhoto)enterPhoto();
+    else if(gesture==='pinch-middle')flipPhoto();
+    return;
+  }
+  if(scattered && nextPhoto){enterPhoto();latch.reset();return;}
+  const candidate = pinch ? 'neutral' : classifyHand(landmarks);
   const gesture = latch.update(candidate, now);
   if (!photoMode) {
     const labels = {
@@ -119,9 +137,7 @@ function handleHand(landmarks, now) {
   // The preview is mirrored, so moving left increases the raw landmark x.
   tree.handTurn = (.5 - landmarks[9].x) * 3;
 
-  if (gesture === 'pinch-index') enterPhoto();
-  else if (gesture === 'pinch-middle') flipPhoto();
-  else if (gesture === 'open') {
+  if (gesture === 'open') {
     if (photoMode) exitPhoto();
     else {
       setBurst(true, 'gesture');
@@ -155,6 +171,7 @@ const camera = createHandCamera(video, {
     drawHand(null);
     exitPhoto();
     latch.reset();
+    indexPinch.miss();
     tree.handTurn = 0;
     missFrames = 0;
   },
